@@ -47,15 +47,24 @@
         
         <form @submit.prevent="loadLospecPalette">
           <p>
-            Enter the name of a palette on Lospec to use: <span class="formel"><input type="text" id="lospec-palette" placeholder="Lospec 2000" /> <button type="submit">Load!</button></span>
+            Enter the name of a palette on Lospec to use: <span class="formel"><input type="text" id="lospec-palette" placeholder="Lospec 2000" :disabled="adaptive" /> <button type="submit" :disabled="adaptive">Load!</button></span>
           </p>
         </form>
 
         <form @submit.prevent="loadJSONPalette">
           <p>
-            Or enter a palette in the form of a JSON array: <span class="formel"><input type="text" id="json-palette" placeholder='["#0f380f", "#306230", "#8bac0f", "#9bbc0f"]'></textarea> <button type="submit" height="100%">Load!</button></span>
+            Or enter a palette in the form of a JSON array: <span class="formel"><input type="text" id="json-palette" placeholder='["#0f380f", "#306230", "#8bac0f", "#9bbc0f"]' :disabled="adaptive"></input> <button type="submit" height="100%" :disabled="adaptive">Load!</button></span>
           </p>
         </form>
+        
+        <p>
+          <input type="checkbox" @click="adaptive = (adaptive === false) ? 255 : false; if (adaptive) { palette = 'Adaptive'; paletteArr = null; }">
+          <ok-i icon="unstable"></ok-i> Or use an adaptive palette instead:
+          <span class="formel" :style="!adaptive ? 'opacity: 0.5;' : ''">
+            <span x-text="(adaptive || '?') + ' colors'"></span> <input type="range" min="1" max="255" value="255" x-model="adaptive" :disabled="!adaptive" />
+          </span><br>
+          <i>This makes it look a bit like an old video or a GIF!</i>
+        </p>
         
         <p><i>Current palette: <span x-text="palette"></span></i></p>
         
@@ -81,6 +90,17 @@
         </details>
       </section>
       
+      <blockquote>
+        <p>You can't get far without docs!</p>
+      </blockquote>
+      
+      <section>
+        <h2>Table of Contents</h2>
+        <nav>
+          <ul id="toc"></ul>
+        </nav>
+      </section>
+      
       <section id="docs"></section>
       
       <footer>
@@ -89,5 +109,6 @@
       </footer>
     </main>    
     <script type="module" src="/main.js"></script>
+    <script type="module" src="/okicons.js"></script>
   </body>
 </html>

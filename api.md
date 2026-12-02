@@ -57,6 +57,10 @@ const output =
   pixelizer.pixelize(inputBitmap);
 ```
 
+#### See also...
+
+- [...a non-interactive example](https://pixelizer.8bit.ca/demos/base)
+
 ---
 
 ### `async asThreeJS(options?)`
@@ -176,13 +180,13 @@ It has one unique method:
 
 Renders a p5.js source buffer using Pixelizer.
 
-#### Parameters
+###### Parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `sourceBuffer` | p5.Framebuffer, p5.Graphics, or p5.Image | The source image to render. |
 
-#### Example
+###### Example
 
 ```js
 px.render(fbo);
@@ -190,7 +194,7 @@ px.render(fbo);
 
 #### See also...
 
-- [...a semi-interactive example](https://tiash.is-cool.dev/pixelizerjs/demos/p5)
+- [...a semi-interactive example](https://pixelizer.8bit.ca/demos/p5)
 
 ---
 
@@ -237,7 +241,7 @@ const pixelizerPass = await asBabylon(
 
 #### See also...
 
-- [...a semi-interactive example](https://tiash.is-cool.dev/pixelizerjs/demos/babylon)
+- [...a semi-interactive example](https://pixelizer.8bit.ca/demos/babylon)
 
 ---
 
@@ -349,17 +353,38 @@ Changes the averaging mode. This method switches between the fast representative
 pixelizer.setPerfectlyAccurateMode(true);
 ```
 
+### `pixelizer.xSetAdaptivePalette(count)`
+
+Changes or toggles the adaptive palette generation mode at runtime.
+
+#### Parameters
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| `count` | Number or Boolean | Pass `false` to disable adaptive palette extraction, or a number specifying the maximum number of colors to dynamically extract from the frame. |
+
+#### Example
+
+```js
+// Enable adaptive palette targeting 32 colors dynamically
+pixelizer.xSetAdaptivePalette(32);
+
+// Disable adaptive palette mode
+pixelizer.xSetAdaptivePalette(false);
+
+```
 
 ## Common Options
 
-The following options are accepted by `makePixelizer()`, `asThreeJS()`, and `asP5()`.
+The following options are accepted by `makePixelizer()`, `asThreeJS()`, `asP5()`, and `asBabylon()`.
 
 | Option | Default | Description |
-|----------|----------|-------------|
+| --- | --- | --- |
 | `initialSqSize` | `5` | Controls the width and height of each generated pixel block. |
 | `palette` | Resurrect 64 by Kerrie Lake | Determines which colors Pixelizer may use when producing output. |
 | `dithering` | `true` | Enables Bayer dithering. May also be a number specifying an explicit dithering strength. (If `true`, the strength is `0.15`.) |
 | `perfectlyAccurate` | `false` | Controls how colors are selected for each pixel block. When disabled, Pixelizer uses a fast representative sample from the block, which is significantly faster and often produces a slightly more retro appearance. When enabled, Pixelizer computes the exact average color of every pixel within a block, which is slower, can produce subtle anti-aliasing, and may look smoother at small pixel sizes. |
+| `xAdaptivePalette` | `false` | Enables experimental adaptive palette generation. When set to a number (e.g., `16`, `32`, or `64`), Pixelizer automatically analyzes the rendered output frame in real-time and dynamically extracts/updates the active color palette based on the dominant colors present. |
 
 ### Example
 
@@ -378,6 +403,10 @@ The following options are accepted by `makePixelizer()`, `asThreeJS()`, and `asP
     "58b6ef",
     "f3ecdd",
   ],
+  
+  // OR use an adaptive palette
+  
+  xAdaptivePalette: 255
 }
 ```
 

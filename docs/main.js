@@ -15,6 +15,52 @@ import moonUrl from './assets/moon.jpg';
 import normalUrl from './assets/normal.jpg';
 import apiDocsHtml from './api.md';
 
+function buildTOCGraph(level, i, headings, ids) {
+  if (!headings[i].id) {
+    headings[i].id = headings[i].textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    ids.push(headings[i].id);
+    
+    const count = ids.filter(item => item === headings[i].id).length;
+    
+    if (count != 1) headings[i].id += `-${count - 1}`;
+  }
+  
+  const g = { heading: headings[i].innerHTML, id: headings[i].id, childHeadings: [] };
+  console.log(ids);
+  let j = i + 1;
+  while (j < headings.length) {
+    const e = headings[j];
+    const eLevel = parseInt(e.tagName.replace("H",""));
+    if (eLevel <= level) break; // stop when same or higher level
+    g.childHeadings.push(buildTOCGraph(eLevel, j, headings, ids));
+    // skip past the subtree we just consumed
+    while (j+1 < headings.length && parseInt(headings[j+1].tagName.replace("H","")) > eLevel) {
+      j++;
+    }
+    j++;
+  }
+  return g;
+}
+
+function buildTOCView(g, parentElement) {
+  const li = document.createElement("li");
+
+  const a = document.createElement("a");
+  a.href = `#${g.id}`;
+  a.innerHTML = g.heading;
+  li.appendChild(a);
+
+  if (g.childHeadings.length > 0) {
+    const ul = document.createElement("ul");
+    for (let subG of g.childHeadings) {
+      buildTOCView(subG, ul);
+    }
+    li.appendChild(ul);
+  }
+
+  parentElement.appendChild(li);
+}
+
 (async function() {
   const canvas = document.querySelector("#bg");
 
@@ -55,7 +101,6 @@ import apiDocsHtml from './api.md';
 
   const pixelizer = await asThreeJS({
     initialSqSize: 5,
-    dithering: true,
   });
 
   composer.addPass(pixelizer);
@@ -223,20 +268,31 @@ import apiDocsHtml from './api.md';
     },
     
     genConf() {
+      // If you don't understand this function please ask your agent to
+      // parse it, idc anymore
       return `\
 // Generated using the pixelizer.js playground
 // https://tiash.is-cool.dev/pixelizerjs
 {
-  initialSqSize: ${JSON.stringify(this.pxSize)},
+  initialSqSize: ${JSON.stringify(this.pxSize)}, ${!this.adaptive ? (this.paletteArr !== null ? `
   palette: /* ${this.palette} */ ${
     JSON.stringify(this.paletteArr, null, 2)
       .split('\n')
       .map((line, index) => (index === 0 ? line : '  ' + line))
       .join('\n')
-  },
+  }` : "") : `
+  xAdaptivePalette: ${this.adaptive},`
+}
   perfectlyAccurate: ${this.perfect},
   dithering: ${this.dither},
 }`;
+    },
+    
+    _adaptive: false,
+    get adaptive() { return this._adaptive; },
+    set adaptive(v) {
+      this._adaptive = v;
+      pixelizer.xSetAdaptivePalette(v);
     },
     
     copyConf() {
@@ -255,16 +311,7 @@ import apiDocsHtml from './api.md';
     
     error: "",
     palette: "Resurrect 64 by Kerrie Lake on Lospec (default)",
-    paletteArr: [
-      "2e222f", "3e3546", "625565", "966c6c", "ab947a", "694f62", "7f708a", "9babb2",
-      "c7dcd0", "ffffff", "6e2727", "b33831", "ea4f36", "f57d4a", "ae2334", "e83b3b",
-      "fb6b1d", "f79617", "f9c22b", "7a3045", "9e4539", "cd683d", "e6904e", "fbb954",
-      "4c3e24", "676633", "a2a947", "d5e04b", "fbff86", "165a4c", "239063", "1ebc73",
-      "91db69", "cddf6c", "313638", "374e4a", "547e64", "92a984", "b2ba90", "0b5e65",
-      "0b8a8f", "0eaf9b", "30e1b9", "8ff8e2", "323353", "484a77", "4d65b4", "4d9be6",
-      "8fd3ff", "45293f", "6b3e75", "905ea9", "a884f3", "eaaded", "753c54", "a24b6f",
-      "cf657f", "ed8099", "831c5d", "c32454", "f04f78", "f68181", "fca790", "fdcbb0"
-    ],
+    paletteArr: null,
     
     async loadLospecPalette(e) {
       const id = document.getElementById("lospec-palette").value
@@ -313,11 +360,21 @@ import apiDocsHtml from './api.md';
   window._pixelizer = pixelizer;
   
   document.getElementById("docs").innerHTML = apiDocsHtml;
-  Alpine.start();
-  
+
+  const docContainer = document.getElementById("docs");
+  const headers = docContainer.querySelectorAll("h1, h2, h3, h4, h5, h6");
+  const tocNav = document.getElementById("toc");
+  const ids = [];
+
+  if (tocNav && headers.length > 0) {
+    buildTOCView(buildTOCGraph(1, 0, headers, ids), tocNav);
+  }
+ 
   const anchors = new AnchorJS();
   anchors.options["class"] = "anchor";
   anchors.add("#docs h1, #docs h2, #docs h3, #docs h4, #docs h5, #docs h6");
+  
+  Alpine.start();
 
   // Animation Loop
 

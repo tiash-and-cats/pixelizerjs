@@ -132,3 +132,16 @@ tr:nth-child(even) {
 .anchor:hover {
   color: #fffa;
 }
+
+a {
+  color: dodgerblue;
+  text-decoration: none;
+}
+
+a:active {
+  color: royalblue;
+}
+
+a:hover {
+  text-decoration: underline;
+}

@@ -256,6 +256,7 @@ function resolveOptions({
     "8fd3ff", "45293f", "6b3e75", "905ea9", "a884f3", "eaaded", "753c54", "a24b6f",
     "cf657f", "ed8099", "831c5d", "c32454", "f04f78", "f68181", "fca790", "fdcbb0"
   ],
+  xAdaptivePalette = false,
   dithering = true,
   perfectlyAccurate = false,
 } = {}) {
@@ -278,7 +279,64 @@ function resolveOptions({
 
     vertexShader,
     fragmentShader,
+    xAdaptivePalette,
   };
+}
+
+function extractPalette(imageData, count) {
+  const buckets = new Map();
+
+  for (let i = 0; i < imageData.data.length; i += 4) {
+    const r = imageData.data[i + 0] & 0xF0;
+    const g = imageData.data[i + 1] & 0xF0;
+    const b = imageData.data[i + 2] & 0xF0;
+
+    const key =
+      r |
+      (g << 8) |
+      (b << 16);
+
+    buckets.set(
+      key,
+      (buckets.get(key) || 0) + 1
+    );
+  }
+
+  return [...buckets.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, count)
+    .map(([key]) => {
+      const r = key & 255;
+      const g = (key >> 8) & 255;
+      const b = (key >> 16) & 255;
+
+      return (
+        "#" +
+        r.toString(16).padStart(2, "0") +
+        g.toString(16).padStart(2, "0") +
+        b.toString(16).padStart(2, "0")
+      );
+    });
+}
+
+function extractPaletteFromBitmap(imageBitmap, count) {
+  const canvas = new OffscreenCanvas(
+    imageBitmap.width,
+    imageBitmap.height
+  );
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.drawImage(imageBitmap, 0, 0);
+
+  const imageData = ctx.getImageData(
+    0,
+    0,
+    imageBitmap.width,
+    imageBitmap.height
+  );
+
+  return extractPalette(imageData, count);
 }
 
 export default function makePixelizer(options = {}) {
@@ -419,6 +477,8 @@ export default function makePixelizer(options = {}) {
 
   let disposed = false;
   let currentPaletteTexture = paletteTexture;
+  let lastAdaptiveUpdate = 0;
+  let adaptivePalette = opts.xAdaptivePalette;
 
   return {
     setPixelSize(newSize) {
@@ -462,6 +522,23 @@ export default function makePixelizer(options = {}) {
     },
 
     pixelize(imageBitmap) {
+      const now = performance.now();
+
+      if (
+        adaptivePalette &&
+        now - lastAdaptiveUpdate > 500
+      ) {
+        lastAdaptiveUpdate = now;
+
+        const palette =
+          extractPaletteFromBitmap(
+            imageBitmap,
+            opts.xAdaptivePalette
+          );
+
+        this.setPalette(palette);
+      }
+      
       const width =
         imageBitmap.width;
 
@@ -558,6 +635,8 @@ export default function makePixelizer(options = {}) {
     },
      
     [Symbol.dispose]() { this.dispose(); },
+    
+    xSetAdaptivePalette(v) { adaptivePalette = v; }
   };
 }
 
@@ -600,7 +679,7 @@ export async function asThreeJS(options = {}) {
     "three/examples/jsm/postprocessing/Pass.js"
   );
 
-  class PixelizerPass extends Pass {
+  return new class extends Pass {
     constructor() {
       super();
 
@@ -658,9 +737,51 @@ export async function asThreeJS(options = {}) {
         );
       
       this.disposed = false;
+      this.lastAdaptiveUpdate = 0;
+      this.adaptivePalette = opts.xAdaptivePalette;
     }
 
     render(renderer, writeBuffer, readBuffer) {
+      const now = performance.now();
+
+      if (
+        this.adaptivePalette &&
+        now - this.lastAdaptiveUpdate > 500
+      ) {
+        this.lastAdaptiveUpdate = now;
+
+        const pixels = new Uint16Array(
+          readBuffer.width *
+          readBuffer.height *
+          4
+        );
+
+        renderer.readRenderTargetPixels(
+          readBuffer,
+          0,
+          0,
+          readBuffer.width,
+          readBuffer.height,
+          pixels
+        );
+        
+        console.log("TT", readBuffer.texture.type);
+        console.log("TF", readBuffer.texture.format);
+        console.log("TC", readBuffer.texture.colorSpace);
+
+        const palette =
+          extractPalette(
+            {
+              data: pixels
+            },
+            this.adaptivePalette
+          );
+        
+        console.log("PALETTE!", palette);
+
+        this.setPalette(palette);
+      }
+      
       this.material.uniforms.u_image.value =
         readBuffer.texture;
 
@@ -718,9 +839,9 @@ export async function asThreeJS(options = {}) {
     }
     
     [Symbol.dispose]() { this.dispose(); }
+    
+    xSetAdaptivePalette(v) { this.adaptivePalette = v; }
   }
-
-  return new PixelizerPass();
 }
 
 function createPaletteTextureP5(p, palette) {
@@ -746,7 +867,7 @@ function createPaletteTextureP5(p, palette) {
   return paletteImg;
 }
 
-function disposeImageTexture(p, img) {
+function disposeImageTextureP5(p, img) {
   if (!img) return;
 
   if (p._renderer && p._renderer.getTexture) {
@@ -785,13 +906,15 @@ export function asP5(p, options = {}) {
   let ditherStrength = opts.ditherStrength;
   let perfectlyAccurateMode = opts.perfectlyAccurateMode;
   let disposed = false;
+  let lastAdaptiveUpdate = 0;
+  let adaptivePalette = opts.xAdaptivePalette;
 
   return {
     shader,
 
     setPalette(newPalette) {
       if (paletteTex) {
-        disposeImageTexture(p, paletteTex);
+        disposeImageTextureP5(p, paletteTex);
       }
       paletteTex = createPaletteTextureP5(p, newPalette);
       paletteSize = newPalette.length;
@@ -811,6 +934,26 @@ export function asP5(p, options = {}) {
 
     // sourceBuffer is p5.Graphics, p5.Image, or p5.Framebuffer
     render(sourceBuffer) {
+      if (
+        adaptivePalette &&
+        performance.now() - lastAdaptiveUpdate > 500
+      ) {
+        sourceBuffer.loadPixels();
+
+        const palette =
+          extractPalette(
+            {
+              data: sourceBuffer.pixels
+            },
+            adaptivePalette
+          );
+
+        this.setPalette(palette);
+
+        lastAdaptiveUpdate =
+          performance.now();
+      }
+      
       const d = sourceBuffer.pixelDensity ? sourceBuffer.pixelDensity() : 1;
 
       p.clear();
@@ -835,10 +978,12 @@ export function asP5(p, options = {}) {
       if (disposed) return;
       disposed = true;
       
-      disposeImageTexture(paletteTex);
+      disposeImageTextureP5(p, paletteTex); // credit to hammyasf who randomly cold-called me with his resume :)
     },
     
-    [Symbol.dispose]() { this.dispose(); }
+    [Symbol.dispose]() { this.dispose(); },
+    
+    xSetAdaptivePalette(v) { adaptivePalette = v; }
   };
 }
 
@@ -864,6 +1009,28 @@ function createPaletteTextureBabylon(BABYLON, scene, palette) {
   );
 }
 
+async function refreshAdaptivePalette() {
+  if (!adaptivePalette) {
+    return;
+  }
+
+  const pixels =
+    await engine.readPixels(
+      0,
+      0,
+      engine.getRenderWidth(),
+      engine.getRenderHeight()
+    );
+
+  const palette =
+    extractPalette(
+      { data: pixels },
+      adaptivePalette
+    );
+
+  api.setPalette(palette);
+}
+
 export async function asBabylon(engine, camera, scene, options = {}) {
   const opts = resolveOptions(options);
   const BABYLON = await import("@babylonjs/core");
@@ -882,6 +1049,7 @@ export async function asBabylon(engine, camera, scene, options = {}) {
   let ditherStrength = opts.ditherStrength;
   let perfectlyAccurateMode = opts.perfectlyAccurateMode;
   let disposed = false;
+  let adaptivePalette = opts.xAdaptivePalette;
 
   // Notice: no custom vertex shader passed; Babylon handles it automatically
   const postProcess = new BABYLON.PostProcess(
@@ -901,8 +1069,38 @@ export async function asBabylon(engine, camera, scene, options = {}) {
     scene.getEngine(),
     false
   );
+  
+  async function refreshAdaptivePalette() {
+    if (!adaptivePalette) {
+      return;
+    }
+
+    const pixels =
+      await engine.readPixels(
+        0,
+        0,
+        engine.getRenderWidth(),
+        engine.getRenderHeight()
+      );
+
+    const palette =
+      extractPalette(
+        { data: pixels },
+        adaptivePalette
+      );
+
+    api.setPalette(palette);
+  }
 
   postProcess.onApply = (effect) => {
+    if (
+      adaptivePalette &&
+      performance.now() - lastAdaptiveUpdate > 500
+    ) {
+      lastAdaptiveUpdate = performance.now();
+      refreshAdaptivePalette();
+    }
+    
     const renderWidth = engine.getRenderWidth();
     const renderHeight = engine.getRenderHeight();
 
@@ -913,6 +1111,8 @@ export async function asBabylon(engine, camera, scene, options = {}) {
     effect.setFloat("u_perfectlyAccurateMode", perfectlyAccurateMode);
     effect.setTexture("u_palette", paletteTex);
   };
+  
+  let lastAdaptiveUpdate = 0;
 
   return {
     postProcess,
@@ -949,6 +1149,8 @@ export async function asBabylon(engine, camera, scene, options = {}) {
 
     [Symbol.dispose]() {
       this.dispose();
-    }
+    },
+    
+    xSetAdaptivePalette(v) { adaptivePalette = v; }
   };
 }
